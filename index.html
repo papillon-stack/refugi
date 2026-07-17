@@ -14,38 +14,142 @@
   />
 
   <style>
+    :root {
+      --shelter: #1b5e20;
+      --shelter-fill: #2e7d32;
+      --fountain: #0d47a1;
+      --fountain-fill: #1976d2;
+      --ink: #1a1a1a;
+    }
     html, body {
       margin: 0;
       padding: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      height: 100%;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--ink);
     }
     header {
-      padding: 16px 20px;
-      background: #1b5e20;
+      padding: 14px 20px;
+      background: var(--shelter);
       color: #fff;
     }
-    header h1 {
-      margin: 0 0 4px 0;
-      font-size: 1.4rem;
-    }
-    header p {
-      margin: 0;
-      font-size: 0.95rem;
-      opacity: 0.9;
-    }
+    header h1 { margin: 0 0 3px 0; font-size: 1.35rem; }
+    header p  { margin: 0; font-size: 0.9rem; opacity: 0.92; }
+    #counts { font-weight: 600; }
+
+    /* Map fills the space under the header. A pale, deliberate background so
+       that if tiles fail to load the page never shows a blank/black void. */
     #map {
-      height: calc(100vh - 78px);
-      width: 100%;
+      position: absolute;
+      top: 84px; left: 0; right: 0; bottom: 0;
+      background: #e9edf0;
     }
+
+    /* Controls */
+    .panel {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.35);
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+    .btn {
+      display: inline-block;
+      border: 0;
+      background: var(--shelter);
+      color: #fff;
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.35);
+    }
+    .btn:hover { background: #14481a; }
+    .btn:disabled { opacity: 0.6; cursor: default; }
+
+    #nearest-result {
+      margin-top: 8px;
+      padding: 10px 12px;
+      max-width: 260px;
+      display: none;
+    }
+    #nearest-result h3 { margin: 0 0 6px 0; font-size: 0.9rem; }
+    #nearest-result .row { margin: 4px 0; }
+    #nearest-result .k { color: #555; }
+    #nearest-result .d { font-weight: 600; white-space: nowrap; }
+
+    /* Legend */
+    .legend { padding: 8px 10px; }
+    .legend .item { display: flex; align-items: center; margin: 3px 0; }
+    .legend .dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      margin-right: 7px; border: 2px solid #fff;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.25);
+    }
+    .legend .shelter { background: var(--shelter-fill); }
+    .legend .fountain { background: var(--fountain-fill); }
+
+    /* A full-cover notice used when data can't load — keeps the screen
+       intentional rather than blank. */
+    #fallback {
+      position: absolute;
+      top: 84px; left: 0; right: 0; bottom: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: #e9edf0;
+      padding: 24px;
+    }
+    #fallback .card {
+      background: #fff; border-radius: 10px; padding: 22px 26px;
+      max-width: 420px; box-shadow: 0 1px 6px rgba(0,0,0,0.2);
+    }
+    #fallback h2 { margin: 0 0 8px 0; color: var(--shelter); }
+    #fallback p { margin: 6px 0; color: #444; }
+
+    /* Slim banner for non-fatal problems (e.g. tiles missing). */
+    #banner {
+      display: none;
+      background: #fff3cd;
+      color: #664d03;
+      border-bottom: 1px solid #ffe69c;
+      padding: 7px 20px;
+      font-size: 0.86rem;
+    }
+
+    /* Popups */
+    .lp strong { font-size: 0.98rem; }
+    .lp .sub { color: #333; }
+    .lp .district { color: #666; font-size: 0.85rem; }
+    .lp .hours { margin-top: 6px; padding-top: 6px; border-top: 1px solid #eee; }
+    .lp .hours .label { color: #666; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    .lp .warn {
+      margin-top: 7px; padding: 6px 8px;
+      background: #fdecea; color: #8a1c12;
+      border-radius: 6px; font-size: 0.84rem;
+    }
+    .leaflet-popup-content { margin: 11px 13px; line-height: 1.42; }
   </style>
 </head>
 <body>
   <header>
     <h1>Refugi</h1>
-    <p>A map of Barcelona's climate shelters and drinking fountains.</p>
+    <p><span id="counts">Loading Barcelona's climate shelters and drinking fountains…</span></p>
   </header>
 
+  <div id="banner"></div>
   <div id="map"></div>
+
+  <!-- Shown only if data/refugi.json cannot be loaded. -->
+  <div id="fallback">
+    <div class="card">
+      <h2>Refugi</h2>
+      <p id="fallback-msg">The map data could not be loaded right now.</p>
+      <p>Please check your connection and reload the page.</p>
+    </div>
+  </div>
 
   <!-- Leaflet JS (from CDN) -->
   <script
@@ -55,13 +159,241 @@
   ></script>
 
   <script>
-    // Map centred on Barcelona.
-    const map = L.map('map').setView([41.3874, 2.1686], 13);
+  "use strict";
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(map);
+  const BCN = [41.3874, 2.1686];   // default view: central Barcelona
+  const DEFAULT_ZOOM = 13;
+
+  // preferCanvas keeps ~2,300 markers smooth.
+  const map = L.map('map', { preferCanvas: true }).setView(BCN, DEFAULT_ZOOM);
+
+  // OpenStreetMap tiles. Attribution for BOTH the tiles and the data source.
+  const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | ' +
+      'Data: <a href="https://opendata-ajuntament.barcelona.cat/">Open Data BCN</a>'
+  }).addTo(map);
+
+  // If tiles fail repeatedly, say so plainly. The pale #map background means
+  // the markers and controls still read as a deliberate page, not a void.
+  let tileErrors = 0;
+  tiles.on('tileerror', function () {
+    tileErrors++;
+    if (tileErrors === 6) {
+      showBanner("Map background couldn't load — the pins and their details still work.");
+    }
+  });
+
+  function showBanner(text) {
+    const b = document.getElementById('banner');
+    b.textContent = text;
+    b.style.display = 'block';
+    map.invalidateSize();
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // Straight-line (haversine) distance in metres. No routing service.
+  function distanceM(aLat, aLon, bLat, bLon) {
+    const R = 6371000, toRad = Math.PI / 180;
+    const dLat = (bLat - aLat) * toRad, dLon = (bLon - aLon) * toRad;
+    const la1 = aLat * toRad, la2 = bLat * toRad;
+    const h = Math.sin(dLat/2)**2 + Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)**2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function fmtDist(m) {
+    return m < 1000 ? Math.round(m) + " m" : (m/1000).toFixed(m < 10000 ? 1 : 0) + " km";
+  }
+
+  function shelterPopup(r) {
+    let h = '<div class="lp"><strong>' + esc(r.name) + '</strong>';
+    if (r.address)  h += '<br><span class="sub">' + esc(r.address) + '</span>';
+    if (r.district) h += '<br><span class="district">' + esc(r.district) + '</span>';
+    h += '<div class="hours"><div class="label">Opening hours</div>' + esc(r.hours_text) + '</div>';
+    if (r.outdoor_warning) {
+      h += '<div class="warn">⚠ This is an outdoor space. In extreme heat it may not offer relief.</div>';
+    }
+    return h + '</div>';
+  }
+
+  function fountainPopup(r) {
+    // Title is uniform. Name (NOM) is decorative — shown only where present.
+    let h = '<div class="lp"><strong>Drinking fountain</strong>';
+    if (r.name)     h += '<br><span class="sub">' + esc(r.name) + '</span>';
+    if (r.address)  h += '<br><span class="sub">' + esc(r.address) + '</span>';
+    if (r.district) h += '<br><span class="district">' + esc(r.district) + '</span>';
+    return h + '</div>';
+  }
+
+  const shelterLayer  = L.layerGroup();
+  const fountainLayer = L.layerGroup();
+  let shelters = [], fountains = [];
+  let userMarker = null;
+
+  function addMarkers(records) {
+    for (const r of records) {
+      if (typeof r.lat !== 'number' || typeof r.lon !== 'number') continue; // skip malformed
+      if (r.kind === 'shelter') {
+        L.circleMarker([r.lat, r.lon], {
+          radius: 6, color: '#134d17', weight: 1.5,
+          fillColor: getComputedStyle(document.documentElement).getPropertyValue('--shelter-fill').trim() || '#2e7d32',
+          fillOpacity: 0.9
+        }).bindPopup(shelterPopup(r)).addTo(shelterLayer);
+        shelters.push(r);
+      } else if (r.kind === 'fountain') {
+        L.circleMarker([r.lat, r.lon], {
+          radius: 4.5, color: '#0b3576', weight: 1.2,
+          fillColor: '#1976d2', fillOpacity: 0.85
+        }).bindPopup(fountainPopup(r)).addTo(fountainLayer);
+        fountains.push(r);
+      }
+    }
+  }
+
+  function updateCounts() {
+    // Counts are derived from the data at load — never hardcoded.
+    const nf = new Intl.NumberFormat('en-GB');
+    document.getElementById('counts').textContent =
+      nf.format(shelters.length) + " climate shelters · " +
+      nf.format(fountains.length) + " drinking fountains";
+    document.title = "Refugi — " + shelters.length + " shelters, " + fountains.length + " fountains";
+  }
+
+  function buildControls() {
+    // Layer toggle.
+    L.control.layers(null, {
+      "Climate shelters": shelterLayer,
+      "Drinking fountains": fountainLayer
+    }, { collapsed: false, position: 'topright' }).addTo(map);
+
+    // Legend.
+    const legend = L.control({ position: 'bottomleft' });
+    legend.onAdd = function () {
+      const d = L.DomUtil.create('div', 'panel legend');
+      d.innerHTML =
+        '<div class="item"><span class="dot shelter"></span>Climate shelter</div>' +
+        '<div class="item"><span class="dot fountain"></span>Drinking fountain</div>';
+      return d;
+    };
+    legend.addTo(map);
+
+    // Find-nearest control.
+    const finder = L.control({ position: 'topleft' });
+    finder.onAdd = function () {
+      const wrap = L.DomUtil.create('div');
+      wrap.innerHTML =
+        '<button id="find-btn" class="btn">📍 Find nearest</button>' +
+        '<div id="nearest-result" class="panel"></div>';
+      L.DomEvent.disableClickPropagation(wrap);
+      L.DomEvent.disableScrollPropagation(wrap);
+      return wrap;
+    };
+    finder.addTo(map);
+    document.getElementById('find-btn').addEventListener('click', findNearest);
+  }
+
+  function nearestOf(list, lat, lon) {
+    let best = null, bestD = Infinity;
+    for (const r of list) {
+      const d = distanceM(lat, lon, r.lat, r.lon);
+      if (d < bestD) { bestD = d; best = r; }
+    }
+    return best ? { rec: best, dist: bestD } : null;
+  }
+
+  function findNearest() {
+    const btn = document.getElementById('find-btn');
+    const out = document.getElementById('nearest-result');
+    if (!('geolocation' in navigator)) {
+      return finderFallback("Your browser can't share a location. Showing all of Barcelona.");
+    }
+    btn.disabled = true;
+    btn.textContent = "Locating…";
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        btn.disabled = false;
+        btn.textContent = "📍 Find nearest";
+        const lat = pos.coords.latitude, lon = pos.coords.longitude;
+
+        const ns = nearestOf(shelters, lat, lon);
+        const nf = nearestOf(fountains, lat, lon);
+
+        if (userMarker) map.removeLayer(userMarker);
+        userMarker = L.circleMarker([lat, lon], {
+          radius: 7, color: '#fff', weight: 2, fillColor: '#e53935', fillOpacity: 1
+        }).addTo(map).bindPopup("You are here");
+
+        let html = '<h3>Nearest to you</h3>';
+        const pts = [[lat, lon]];
+        if (ns) {
+          html += '<div class="row"><span class="k">Shelter:</span> ' + esc(ns.rec.name) +
+                  ' <span class="d">' + fmtDist(ns.dist) + '</span></div>';
+          pts.push([ns.rec.lat, ns.rec.lon]);
+        }
+        if (nf) {
+          const label = nf.rec.address ? esc(nf.rec.address) : "Drinking fountain";
+          html += '<div class="row"><span class="k">Fountain:</span> ' + label +
+                  ' <span class="d">' + fmtDist(nf.dist) + '</span></div>';
+          pts.push([nf.rec.lat, nf.rec.lon]);
+        }
+        if (!ns && !nf) html += '<div class="row">No locations available.</div>';
+        out.innerHTML = html;
+        out.style.display = 'block';
+
+        if (pts.length > 1) map.fitBounds(pts, { padding: [50, 50], maxZoom: 16 });
+        else map.setView([lat, lon], 15);
+      },
+      function (err) {
+        btn.disabled = false;
+        btn.textContent = "📍 Find nearest";
+        const why = err && err.code === 1
+          ? "Location permission was denied."
+          : "Your location isn't available right now.";
+        finderFallback(why + " Showing all of Barcelona.");
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
+  function finderFallback(msg) {
+    const out = document.getElementById('nearest-result');
+    out.innerHTML = '<h3>Nearest to you</h3><div class="row">' + esc(msg) + '</div>';
+    out.style.display = 'block';
+    map.setView(BCN, DEFAULT_ZOOM);   // never a blank screen
+  }
+
+  function showFatal(msg) {
+    document.getElementById('fallback-msg').textContent = msg;
+    document.getElementById('map').style.display = 'none';
+    document.getElementById('fallback').style.display = 'flex';
+    document.getElementById('counts').textContent =
+      "Barcelona's climate shelters and drinking fountains";
+  }
+
+  // Load the pre-built data. All parsing/cleaning already happened in
+  // tools/build_data.py; the browser only ever reads this JSON.
+  fetch('data/refugi.json')
+    .then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    })
+    .then(function (records) {
+      if (!Array.isArray(records)) throw new Error('unexpected data shape');
+      addMarkers(records);
+      shelterLayer.addTo(map);
+      fountainLayer.addTo(map);
+      updateCounts();
+      buildControls();
+    })
+    .catch(function (e) {
+      console.error('Failed to load data/refugi.json:', e);
+      showFatal("The map data could not be loaded right now.");
+    });
   </script>
 </body>
 </html>
