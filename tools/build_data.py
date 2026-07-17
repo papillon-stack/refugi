@@ -110,13 +110,16 @@ WORDS = {
 
 def _apply_word_map(token: str, mapping: dict):
     """Translate a single word token, preserving a trailing punctuation mark."""
-    m = re.match(r"^([\wàèéíòóúïüçÀÈÉÍÒÓÚÏÜÇ']+)([.,;:]?)$", token)
+    # Capture any leading/trailing punctuation (commas, parens, colons) so a
+    # token like "setembre)" or "(gener" still maps its core word.
+    w = r"àèéíòóúïüçÀÈÉÍÒÓÚÏÜÇ'"
+    m = re.match(rf"^([^\w{w}]*)([\w{w}]+)([^\w{w}]*)$", token)
     if not m:
         return None
-    core, punct = m.group(1), m.group(2)
+    pre, core, post = m.group(1), m.group(2), m.group(3)
     low = core.lower()
     if low in mapping:
-        return mapping[low] + punct
+        return pre + mapping[low] + post
     return None
 
 
@@ -126,6 +129,10 @@ def translate(text: str) -> str:
     t = re.sub(r"\s+", " ", t).strip()
     if not t:
         return ""
+
+    # Some source cells omit the space after a comma ("desembre,1 gener"),
+    # which would hide a month name from the tokenizer. Restore it.
+    t = re.sub(r",(?=\S)", ", ", t)
 
     # Elisions and articles that carry no meaning once translated.
     t = re.sub(r"(?i)\bde l'1\b", "1", t)
@@ -212,13 +219,52 @@ def _cell(td_html: str):
     return cls, rowspan, inner
 
 
-def build_hours_text(timetable: str) -> str:
-    """Convert the timetable HTML table into short readable English."""
+def split_day_segments(day_inner_html: str):
+    """Split a day cell into its <p> blocks.
+
+    Day cells often pack several statements into one cell as separate <p>
+    blocks, e.g.:
+        <p>Cada dia i festius</p>
+        <p>Excepte 24 i 31 de desembre i 5 de gener</p>
+        <p>Tancat el 25 de desembre, 1 i 6 de gener</p>
+    Only the FIRST block is the day spec (it gets the hours). The rest are
+    qualifiers (Except / Closed) and must never have hours bound to them.
+    Cells with no <p> are returned as a single segment; <br> inside a segment
+    becomes a space so a date list like "24 desembre i <br>31 desembre" stays
+    on one line.
+    """
+    ps = re.findall(r"<p\b[^>]*>(.*?)</p>", day_inner_html, re.S | re.I)
+    raw_segments = ps if ps else [day_inner_html]
+    out = []
+    for seg in raw_segments:
+        s = re.sub(r"(?i)<br\s*/?>", " ", seg)
+        s = re.sub(r"<[^>]+>", " ", s)
+        s = html.unescape(s).replace("\xa0", " ").replace("﻿", " ")
+        s = re.sub(r"\s+", " ", s).strip()
+        if s:
+            out.append(s)
+    return out
+
+
+def _is_qualifier(segment: str) -> bool:
+    """A day-cell <p> block that starts with Tancat/Excepte is a standalone
+    qualifier (Closed / Except) and must never carry hours. Every other block
+    is a continuation of the day spec."""
+    return segment.lower().lstrip().startswith(("tancat", "excepte"))
+
+
+def build_hours_text(timetable: str):
+    """Convert the timetable HTML table into a LIST of readable English lines.
+
+    Line structure is preserved so that qualifier clauses (Except / Closed)
+    render on their own line and never read as operating hours. hours_text is
+    a list; the browser renders one line per element. Period headers end ':'.
+    """
     if not timetable or not timetable.strip():
-        return "Hours unknown"
+        return ["Hours unknown"]
 
     trs = re.findall(r"<tr[^>]*>(.*?)</tr>", timetable, re.S | re.I)
-    entries = []            # list of dicts: {period, day, hours}
+    entries = []            # {period, day_raw, hours_raw}
     cur_period = None
     period_left = 0
 
@@ -227,77 +273,79 @@ def build_hours_text(timetable: str) -> str:
             continue
         tds = re.findall(r"(<td[^>]*>.*?</td>)", tr, re.S | re.I)
         period_here = None
-        day_here = ""
-        hour_here = ""
+        day_raw = ""
+        hour_raw = ""
         for td in tds:
             cls, rowspan, inner = _cell(td)
-            text = _clean_cell(inner)
             if "period" in cls:
-                period_here = text
-                cur_period = text
+                period_here = _clean_cell(inner)
+                cur_period = period_here
                 period_left = rowspan
             elif "day" in cls:
-                day_here = text
+                day_raw = inner          # keep raw HTML so <p> blocks survive
             elif "hour" in cls:
-                hour_here = text
+                hour_raw = inner
         if period_here is None and period_left <= 0:
             cur_period = None
         entries.append({
             "period": cur_period,
-            "day": day_here,
-            "hours": hour_here,
+            "day_raw": day_raw,
+            "hours_raw": hour_raw,
         })
         if period_here is None and period_left > 0:
             period_left -= 1
         elif period_here is not None:
             period_left -= 1
 
-    # Format grouped by period, preserving order of first appearance.
-    groups = []            # list of (period_or_None, [ "Day HH.MM-HH.MM", ...])
-    index = {}
-    any_content = False
+    # Group by period, preserving order of first appearance.
+    order = []
+    groups = {}
     for e in entries:
-        day_en = translate(e["day"]) if e["day"] else ""
-        hrs_en = parse_hours_cell(e["hours"]) if e["hours"] else ""
-        if not day_en and not hrs_en:
-            continue
-        if day_en and hrs_en:
-            if hrs_en == "Closed":
-                # Fully-closed entry. If the day text also means "closed"/"every
-                # day", just say "Closed"; otherwise keep the specific day.
-                dl = day_en.lower()
-                if "every day" in dl or "closed" in dl:
-                    line = "Closed"
-                else:
-                    line = f"{day_en} — Closed"
-            else:
-                # ALWAYS separate day text from hours with an em dash, so a day
-                # cell ending in a date can never run into the hours and read
-                # as "open on that date". This is the core no-false-statement rule.
-                line = f"{day_en} — {hrs_en}"
-        elif day_en:
-            line = day_en
-        else:
-            line = hrs_en
-        any_content = True
         key = e["period"] if e["period"] else "__none__"
-        if key not in index:
-            index[key] = len(groups)
-            groups.append((e["period"], []))
-        groups[index[key]][1].append(line)
+        if key not in groups:
+            groups[key] = []
+            order.append((key, e["period"]))
+        groups[key].append(e)
 
-    if not any_content:
-        return "Hours unknown"
-
-    chunks = []
-    for period, lines in groups:
-        body = "; ".join(lines)
+    lines = []
+    for key, period in order:
+        entry_lines = []
+        for e in groups[key]:
+            raw_segs = split_day_segments(e["day_raw"])
+            # Join all non-qualifier blocks into ONE day line (they are day-spec
+            # continuations); keep Tancat/Excepte blocks as their own lines.
+            day_spec = [s for s in raw_segs if not _is_qualifier(s)]
+            quals = [s for s in raw_segs if _is_qualifier(s)]
+            main_day = re.sub(r"\s+", " ",
+                              " ".join(translate(s) for s in day_spec)).strip()
+            hrs = parse_hours_cell(e["hours_raw"]) if e["hours_raw"] else ""
+            if not main_day and not quals and not hrs:
+                continue
+            if main_day:
+                dl = main_day.lower()
+                if hrs == "Closed":
+                    entry_lines.append("Closed" if ("every day" in dl or "closed" in dl)
+                                       else f"{main_day} — Closed")
+                elif hrs:
+                    # Hours bind to the joined day line.
+                    entry_lines.append(f"{main_day} — {hrs}")
+                else:
+                    entry_lines.append(main_day)
+            elif hrs:
+                entry_lines.append(hrs)
+            # Qualifier blocks: their own lines, never with hours.
+            for q in quals:
+                entry_lines.append(translate(q))
+        if not entry_lines:
+            continue
         if period:
-            chunks.append(f"{translate(period)}: {body}")
-        else:
-            chunks.append(body)
-    result = " | ".join(chunks).strip()
-    return result if result else "Hours unknown"
+            lines.append(f"{translate(period)}:")
+        lines.extend(entry_lines)
+
+    # Capitalize the first letter of each display line so qualifier clauses read
+    # "Except…" / "Closed…" rather than lowercase.
+    lines = [(l[:1].upper() + l[1:]) if l[:1].isalpha() else l for l in lines]
+    return lines if lines else ["Hours unknown"]
 
 
 # ---------------------------------------------------------------------------
@@ -385,12 +433,14 @@ def main():
     with open(OUT, "w", encoding="utf-8") as fh:
         json.dump(records, fh, ensure_ascii=False, indent=1)
 
-    unknown = sum(1 for r in shelters if r["hours_text"] == "Hours unknown")
+    unknown = sum(1 for r in shelters if r["hours_text"] == ["Hours unknown"])
     warned = sum(1 for r in shelters if r.get("outdoor_warning"))
+    multiline = sum(1 for r in shelters if len(r["hours_text"]) > 1)
     print(f"Shelters written : {len(shelters)}  (skipped {s_skip})")
     print(f"Fountains written: {len(fountains)}  (skipped {f_skip})")
     print(f"Total records    : {len(records)}")
     print(f"Hours unknown    : {unknown}")
+    print(f"Multi-line hours : {multiline}")
     print(f"Outdoor warning  : {warned}")
     print(f"Output           : {OUT}")
 

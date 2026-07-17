@@ -16,107 +16,65 @@
   <style>
     :root {
       --shelter: #1b5e20;
-      --shelter-fill: #2e7d32;
+      --shelter-fill: #1b7d24;
       --fountain: #0d47a1;
-      --fountain-fill: #1976d2;
+      --fountain-fill: #4aa3ec;
       --ink: #1a1a1a;
     }
     html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
+      margin: 0; padding: 0; height: 100%;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       color: var(--ink);
     }
-    header {
-      padding: 14px 20px;
-      background: var(--shelter);
-      color: #fff;
-    }
+    header { padding: 14px 20px; background: var(--shelter); color: #fff; }
     header h1 { margin: 0 0 3px 0; font-size: 1.35rem; }
     header p  { margin: 0; font-size: 0.9rem; opacity: 0.92; }
     #counts { font-weight: 600; }
 
-    /* Map fills the space under the header. A pale, deliberate background so
-       that if tiles fail to load the page never shows a blank/black void. */
     #map {
-      position: absolute;
-      top: 84px; left: 0; right: 0; bottom: 0;
-      background: #e9edf0;
+      position: absolute; top: 84px; left: 0; right: 0; bottom: 0;
+      background: #e9edf0;   /* pale, deliberate backdrop if tiles fail */
     }
 
-    /* Controls */
     .panel {
-      background: #fff;
-      border-radius: 8px;
+      background: #fff; border-radius: 8px;
       box-shadow: 0 1px 5px rgba(0,0,0,0.35);
-      font-size: 0.9rem;
-      line-height: 1.4;
+      font-size: 0.9rem; line-height: 1.4;
     }
     .btn {
-      display: inline-block;
-      border: 0;
-      background: var(--shelter);
-      color: #fff;
-      padding: 9px 13px;
-      border-radius: 8px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
+      display: inline-block; border: 0;
+      background: var(--shelter); color: #fff;
+      padding: 9px 13px; border-radius: 8px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
       box-shadow: 0 1px 5px rgba(0,0,0,0.35);
     }
     .btn:hover { background: #14481a; }
     .btn:disabled { opacity: 0.6; cursor: default; }
 
-    #nearest-result {
-      margin-top: 8px;
-      padding: 10px 12px;
-      max-width: 260px;
-      display: none;
-    }
+    #nearest-result { margin-top: 8px; padding: 10px 12px; max-width: 260px; display: none; }
     #nearest-result h3 { margin: 0 0 6px 0; font-size: 0.9rem; }
     #nearest-result .row { margin: 4px 0; }
     #nearest-result .k { color: #555; }
     #nearest-result .d { font-weight: 600; white-space: nowrap; }
 
-    /* Legend */
     .legend { padding: 8px 10px; }
-    .legend .item { display: flex; align-items: center; margin: 3px 0; }
-    .legend .dot {
-      width: 12px; height: 12px; border-radius: 50%;
-      margin-right: 7px; border: 2px solid #fff;
-      box-shadow: 0 0 0 1px rgba(0,0,0,0.25);
-    }
-    .legend .shelter { background: var(--shelter-fill); }
-    .legend .fountain { background: var(--fountain-fill); }
+    .legend .item { display: flex; align-items: center; margin: 4px 0; }
+    .legend .dot { border-radius: 50%; margin-right: 8px; }
+    .legend .shelter { width: 15px; height: 15px; background: var(--shelter-fill); border: 2.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.3); }
+    .legend .fountain { width: 8px; height: 8px; background: var(--fountain-fill); border: 1px solid #0b3576; margin-left: 3.5px; margin-right: 11.5px; }
 
-    /* A full-cover notice used when data can't load — keeps the screen
-       intentional rather than blank. */
     #fallback {
-      position: absolute;
-      top: 84px; left: 0; right: 0; bottom: 0;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      background: #e9edf0;
-      padding: 24px;
+      position: absolute; top: 84px; left: 0; right: 0; bottom: 0;
+      display: none; align-items: center; justify-content: center;
+      text-align: center; background: #e9edf0; padding: 24px;
     }
-    #fallback .card {
-      background: #fff; border-radius: 10px; padding: 22px 26px;
-      max-width: 420px; box-shadow: 0 1px 6px rgba(0,0,0,0.2);
-    }
+    #fallback .card { background: #fff; border-radius: 10px; padding: 22px 26px; max-width: 420px; box-shadow: 0 1px 6px rgba(0,0,0,0.2); }
     #fallback h2 { margin: 0 0 8px 0; color: var(--shelter); }
     #fallback p { margin: 6px 0; color: #444; }
 
-    /* Slim banner for non-fatal problems (e.g. tiles missing). */
     #banner {
-      display: none;
-      background: #fff3cd;
-      color: #664d03;
-      border-bottom: 1px solid #ffe69c;
-      padding: 7px 20px;
-      font-size: 0.86rem;
+      display: none; background: #fff3cd; color: #664d03;
+      border-bottom: 1px solid #ffe69c; padding: 7px 20px; font-size: 0.86rem;
     }
 
     /* Popups */
@@ -124,12 +82,10 @@
     .lp .sub { color: #333; }
     .lp .district { color: #666; font-size: 0.85rem; }
     .lp .hours { margin-top: 6px; padding-top: 6px; border-top: 1px solid #eee; }
-    .lp .hours .label { color: #666; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
-    .lp .warn {
-      margin-top: 7px; padding: 6px 8px;
-      background: #fdecea; color: #8a1c12;
-      border-radius: 6px; font-size: 0.84rem;
-    }
+    .lp .hours .label { color: #666; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 3px; }
+    .lp .hours .h-period { font-weight: 600; margin-top: 5px; }
+    .lp .hours .h-line { }
+    .lp .warn { margin-top: 7px; padding: 6px 8px; background: #fdecea; color: #8a1c12; border-radius: 6px; font-size: 0.84rem; }
     .leaflet-popup-content { margin: 11px 13px; line-height: 1.42; }
   </style>
 </head>
@@ -142,7 +98,6 @@
   <div id="banner"></div>
   <div id="map"></div>
 
-  <!-- Shown only if data/refugi.json cannot be loaded. -->
   <div id="fallback">
     <div class="card">
       <h2>Refugi</h2>
@@ -161,13 +116,21 @@
   <script>
   "use strict";
 
-  const BCN = [41.3874, 2.1686];   // default view: central Barcelona
-  const DEFAULT_ZOOM = 13;
+  const BCN = [41.3874, 2.1686];   // fallback centre until data bounds are known
+  const DEFAULT_ZOOM = 12;
+  // Beyond this distance from Barcelona, "find nearest" must not zoom out to a
+  // continental view — the user is simply not in the city.
+  const FAR_FROM_BCN_M = 50000;
 
-  // preferCanvas keeps ~2,300 markers smooth.
   const map = L.map('map', { preferCanvas: true }).setView(BCN, DEFAULT_ZOOM);
 
-  // OpenStreetMap tiles. Attribution for BOTH the tiles and the data source.
+  // Separate panes so shelters (the primary layer) always draw ON TOP of the
+  // far more numerous fountains, regardless of layer-toggle order.
+  map.createPane('fountains'); map.getPane('fountains').style.zIndex = 400;
+  map.createPane('shelters');  map.getPane('shelters').style.zIndex = 410;
+  const fountainRenderer = L.canvas({ pane: 'fountains' });
+  const shelterRenderer  = L.canvas({ pane: 'shelters' });
+
   const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution:
@@ -175,20 +138,15 @@
       'Data: <a href="https://opendata-ajuntament.barcelona.cat/">Open Data BCN</a>'
   }).addTo(map);
 
-  // If tiles fail repeatedly, say so plainly. The pale #map background means
-  // the markers and controls still read as a deliberate page, not a void.
   let tileErrors = 0;
   tiles.on('tileerror', function () {
     tileErrors++;
-    if (tileErrors === 6) {
-      showBanner("Map background couldn't load — the pins and their details still work.");
-    }
+    if (tileErrors === 6) showBanner("Map background couldn't load — the pins and their details still work.");
   });
 
   function showBanner(text) {
     const b = document.getElementById('banner');
-    b.textContent = text;
-    b.style.display = 'block';
+    b.textContent = text; b.style.display = 'block';
     map.invalidateSize();
   }
 
@@ -210,11 +168,22 @@
     return m < 1000 ? Math.round(m) + " m" : (m/1000).toFixed(m < 10000 ? 1 : 0) + " km";
   }
 
+  function hoursHtml(hours_text) {
+    // hours_text is a list of display lines. Period headers end with ':'.
+    const lines = Array.isArray(hours_text) ? hours_text : [hours_text];
+    let h = '<div class="hours"><div class="label">Opening hours</div>';
+    for (const ln of lines) {
+      const isHeader = /:$/.test(ln);
+      h += '<div class="' + (isHeader ? 'h-period' : 'h-line') + '">' + esc(ln) + '</div>';
+    }
+    return h + '</div>';
+  }
+
   function shelterPopup(r) {
     let h = '<div class="lp"><strong>' + esc(r.name) + '</strong>';
     if (r.address)  h += '<br><span class="sub">' + esc(r.address) + '</span>';
     if (r.district) h += '<br><span class="district">' + esc(r.district) + '</span>';
-    h += '<div class="hours"><div class="label">Opening hours</div>' + esc(r.hours_text) + '</div>';
+    h += hoursHtml(r.hours_text);
     if (r.outdoor_warning) {
       h += '<div class="warn">⚠ This is an outdoor space. In extreme heat it may not offer relief.</div>';
     }
@@ -222,7 +191,6 @@
   }
 
   function fountainPopup(r) {
-    // Title is uniform. Name (NOM) is decorative — shown only where present.
     let h = '<div class="lp"><strong>Drinking fountain</strong>';
     if (r.name)     h += '<br><span class="sub">' + esc(r.name) + '</span>';
     if (r.address)  h += '<br><span class="sub">' + esc(r.address) + '</span>';
@@ -233,22 +201,25 @@
   const shelterLayer  = L.layerGroup();
   const fountainLayer = L.layerGroup();
   let shelters = [], fountains = [];
+  let dataBounds = L.latLngBounds([]);
   let userMarker = null;
 
   function addMarkers(records) {
     for (const r of records) {
       if (typeof r.lat !== 'number' || typeof r.lon !== 'number') continue; // skip malformed
+      dataBounds.extend([r.lat, r.lon]);
       if (r.kind === 'shelter') {
         L.circleMarker([r.lat, r.lon], {
-          radius: 6, color: '#134d17', weight: 1.5,
-          fillColor: getComputedStyle(document.documentElement).getPropertyValue('--shelter-fill').trim() || '#2e7d32',
-          fillOpacity: 0.9
+          renderer: shelterRenderer, radius: 8,
+          color: '#ffffff', weight: 2.5,
+          fillColor: '#1b7d24', fillOpacity: 1
         }).bindPopup(shelterPopup(r)).addTo(shelterLayer);
         shelters.push(r);
       } else if (r.kind === 'fountain') {
         L.circleMarker([r.lat, r.lon], {
-          radius: 4.5, color: '#0b3576', weight: 1.2,
-          fillColor: '#1976d2', fillOpacity: 0.85
+          renderer: fountainRenderer, radius: 3.5,
+          color: '#0b3576', weight: 1,
+          fillColor: '#4aa3ec', fillOpacity: 0.9
         }).bindPopup(fountainPopup(r)).addTo(fountainLayer);
         fountains.push(r);
       }
@@ -256,7 +227,6 @@
   }
 
   function updateCounts() {
-    // Counts are derived from the data at load — never hardcoded.
     const nf = new Intl.NumberFormat('en-GB');
     document.getElementById('counts').textContent =
       nf.format(shelters.length) + " climate shelters · " +
@@ -264,14 +234,17 @@
     document.title = "Refugi — " + shelters.length + " shelters, " + fountains.length + " fountains";
   }
 
+  function cityView() {
+    if (dataBounds.isValid()) map.fitBounds(dataBounds, { padding: [20, 20] });
+    else map.setView(BCN, DEFAULT_ZOOM);
+  }
+
   function buildControls() {
-    // Layer toggle.
     L.control.layers(null, {
       "Climate shelters": shelterLayer,
       "Drinking fountains": fountainLayer
     }, { collapsed: false, position: 'topright' }).addTo(map);
 
-    // Legend.
     const legend = L.control({ position: 'bottomleft' });
     legend.onAdd = function () {
       const d = L.DomUtil.create('div', 'panel legend');
@@ -282,7 +255,6 @@
     };
     legend.addTo(map);
 
-    // Find-nearest control.
     const finder = L.control({ position: 'topleft' });
     finder.onAdd = function () {
       const wrap = L.DomUtil.create('div');
@@ -310,7 +282,7 @@
     const btn = document.getElementById('find-btn');
     const out = document.getElementById('nearest-result');
     if (!('geolocation' in navigator)) {
-      return finderFallback("Your browser can't share a location. Showing all of Barcelona.");
+      return finderMessage("Your browser can't share a location. Showing all of Barcelona.");
     }
     btn.disabled = true;
     btn.textContent = "Locating…";
@@ -319,6 +291,13 @@
         btn.disabled = false;
         btn.textContent = "📍 Find nearest";
         const lat = pos.coords.latitude, lon = pos.coords.longitude;
+
+        // If the user isn't near Barcelona, never zoom to a continental view.
+        if (distanceM(lat, lon, BCN[0], BCN[1]) > FAR_FROM_BCN_M) {
+          if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+          cityView();
+          return finderMessage("You appear to be outside Barcelona — showing shelters and fountains in the city.");
+        }
 
         const ns = nearestOf(shelters, lat, lon);
         const nf = nearestOf(fountains, lat, lon);
@@ -354,17 +333,17 @@
         const why = err && err.code === 1
           ? "Location permission was denied."
           : "Your location isn't available right now.";
-        finderFallback(why + " Showing all of Barcelona.");
+        finderMessage(why + " Showing all of Barcelona.");
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   }
 
-  function finderFallback(msg) {
+  function finderMessage(msg) {
     const out = document.getElementById('nearest-result');
     out.innerHTML = '<h3>Nearest to you</h3><div class="row">' + esc(msg) + '</div>';
     out.style.display = 'block';
-    map.setView(BCN, DEFAULT_ZOOM);   // never a blank screen
+    cityView();   // never a blank screen, never a continental zoom
   }
 
   function showFatal(msg) {
@@ -375,8 +354,6 @@
       "Barcelona's climate shelters and drinking fountains";
   }
 
-  // Load the pre-built data. All parsing/cleaning already happened in
-  // tools/build_data.py; the browser only ever reads this JSON.
   fetch('data/refugi.json')
     .then(function (resp) {
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -385,10 +362,11 @@
     .then(function (records) {
       if (!Array.isArray(records)) throw new Error('unexpected data shape');
       addMarkers(records);
-      shelterLayer.addTo(map);
-      fountainLayer.addTo(map);
+      fountainLayer.addTo(map);   // add fountains first…
+      shelterLayer.addTo(map);    // …so shelters sit on top
       updateCounts();
       buildControls();
+      cityView();                 // open fitted to the data's own bounds
     })
     .catch(function (e) {
       console.error('Failed to load data/refugi.json:', e);
